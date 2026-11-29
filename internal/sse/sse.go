@@ -8,6 +8,7 @@ package sse
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -125,43 +126,30 @@ func ExtractDeltaText(payload string) (string, error) {
 		return "", nil
 	}
 	rest := payload[idx+len(key):]
-	// Read until unescaped closing quote.
-	var b strings.Builder
+	// Find the closing quote, honoring backslash escapes.
+	end := -1
 	for i := 0; i < len(rest); i++ {
-		c := rest[i]
-		if c == '\\' && i+1 < len(rest) {
-			next := rest[i+1]
-			switch next {
-			case 'n':
-				b.WriteByte('\n')
-			case 't':
-				b.WriteByte('\t')
-			case 'r':
-				b.WriteByte('\r')
-			case '"':
-				b.WriteByte('"')
-			case '\\':
-				b.WriteByte('\\')
-			case '/':
-				b.WriteByte('/')
-			case 'u':
-				// skip 4 hex digits conservatively
-				if i+5 < len(rest) {
-					b.WriteString(rest[i+2 : i+6])
-				}
-				i += 4
-			default:
-				b.WriteByte(next)
-			}
+		if rest[i] == '\\' {
 			i++
 			continue
 		}
-		if c == '"' {
+		if rest[i] == '"' {
+			end = i
 			break
 		}
-		b.WriteByte(c)
 	}
-	return b.String(), nil
+	if end < 0 {
+		// Unterminated string value — not valid JSON.
+		return "", nil
+	}
+	// Decode the raw JSON string value properly: \uXXXX escapes (including
+	// surrogate pairs) must come back as characters, not raw hex digits.
+	var out string
+	if err := json.Unmarshal([]byte(`"`+rest[:end]+`"`), &out); err != nil {
+		// Invalid escape or malformed string: payload is not valid JSON.
+		return "", nil
+	}
+	return out, nil
 }
 
 // String renders an event for human logging (safe to print).

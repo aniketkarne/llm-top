@@ -6,6 +6,7 @@ import (
 	"sort"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // Record represents a single completed request.
@@ -114,15 +115,26 @@ func pctile(sorted []time.Duration, p float64) time.Duration {
 }
 
 // EstimateTokens returns a conservative token estimate for a UTF-8 string.
-// Roughly 1 token per 4 bytes (close to OpenAI's average for English).
+// ASCII runs at roughly 4 characters per token (OpenAI's English average);
+// non-ASCII text is weighted by UTF-8 bytes at roughly 2 bytes per token
+// (CJK averages ~1.5 tokens per 3-byte character, emoji 2-4 tokens), which
+// deliberately over-counts slightly so token-based alerts and cost
+// estimates never silently under-count non-English content.
 func EstimateTokens(s string) int {
 	if len(s) == 0 {
 		return 0
 	}
-	// count runes for better international handling
-	n := 0
-	for range s {
-		n++
+	ascii, nonASCIIBytes := 0, 0
+	for _, r := range s {
+		if r < utf8.RuneSelf {
+			ascii++
+		} else {
+			nonASCIIBytes += utf8.RuneLen(r)
+		}
 	}
-	return (n + 3) / 4
+	tokens := (ascii + 3) / 4
+	if nonASCIIBytes > 0 {
+		tokens += (nonASCIIBytes + 1) / 2
+	}
+	return tokens
 }

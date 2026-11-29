@@ -14,37 +14,56 @@ type Pattern struct {
 	Repl  string // replacement template; "***" by default
 }
 
-// Default patterns cover common API key formats and bearer tokens.
+// Default patterns cover common API key formats, bearer tokens, and
+// generic password pairs (the README's documented redaction surface).
+// More specific families (anthropic, github_pat) run before the generic
+// sk-/ghp_ rules so their markers survive. Patterns anchor on a word
+// boundary so text like "flask-2024…" or "disk-…" is never mangled.
 var defaults = []Pattern{
 	{
-		Name:  "openai_key",
-		Regex: regexp.MustCompile(`sk-[A-Za-z0-9]{20,}`),
-		Repl:  "sk-***",
-	},
-	{
 		Name:  "anthropic_key",
-		Regex: regexp.MustCompile(`sk-ant-[A-Za-z0-9-]{20,}`),
+		Regex: regexp.MustCompile(`\bsk-ant-[A-Za-z0-9-]{20,}`),
 		Repl:  "sk-ant-***",
 	},
 	{
+		Name:  "openai_key",
+		Regex: regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{16,}`),
+		Repl:  "sk-***",
+	},
+	{
 		Name:  "bearer",
-		Regex: regexp.MustCompile(`(?i)bearer\s+[A-Za-z0-9._\-]{16,}`),
+		Regex: regexp.MustCompile(`(?i)\bbearer\s+[A-Za-z0-9._\-]{16,}`),
 		Repl:  "Bearer ***",
 	},
 	{
 		Name:  "github_pat",
-		Regex: regexp.MustCompile(`ghp_[A-Za-z0-9]{20,}`),
-		Repl:  "ghp_***",
+		Regex: regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{20,}`),
+		Repl:  "github_pat_***",
+	},
+	{
+		Name:  "github_token",
+		Regex: regexp.MustCompile(`\b(gh[pousr])_[A-Za-z0-9]{20,}`),
+		Repl:  "${1}_***",
 	},
 	{
 		Name:  "aws_access_key",
-		Regex: regexp.MustCompile(`AKIA[0-9A-Z]{16}`),
+		Regex: regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`),
 		Repl:  "AKIA***",
 	},
 	{
 		Name:  "google_api_key",
-		Regex: regexp.MustCompile(`AIza[0-9A-Za-z\-_]{35}`),
+		Regex: regexp.MustCompile(`\bAIza[0-9A-Za-z\-_]{35}`),
 		Repl:  "AIza***",
+	},
+	{
+		Name:  "password_quoted",
+		Regex: regexp.MustCompile(`(?i)\b(password|passwd|pwd)("?\s*[=:]\s*)"[^"]*"`),
+		Repl:  `${1}${2}"***"`,
+	},
+	{
+		Name:  "password_pair",
+		Regex: regexp.MustCompile(`(?i)\b(password|passwd|pwd)("?\s*[=:]\s*)[^"\s]\S*`),
+		Repl:  `${1}${2}***`,
 	},
 }
 

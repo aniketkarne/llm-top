@@ -60,6 +60,8 @@ func TestParseAnomaliesFromMetricsEmpty(t *testing.T) {
 func TestParseAnomaliesFromMetricsIgnoresGarbage(t *testing.T) {
 	body := []byte(`llm_anomalies_total{kind="x",severity="warn"} NaN
 llm_anomalies_total{kind="x",severity="warn"} -1
+llm_anomalies_total{kind="x",severity="warn"} +Inf
+llm_anomalies_total{kind="x",severity="warn"} -Inf
 llm_anomalies_total{kind="x",severity="warn"} 2
 llm_anomalies_total{kind="y"
 not a real line
@@ -67,6 +69,23 @@ not a real line
 	got := parseAnomaliesFromMetrics(body)
 	if got != 2 {
 		t.Fatalf("garbage-mixed body: got %d, want 2", got)
+	}
+}
+
+func TestParseAnomaliesFromMetricsSaturates(t *testing.T) {
+	// A finite-but-huge sample saturates at the ceiling instead of
+	// overflowing; non-finite garbage (NaN/±Inf) must not take the same
+	// path (it is skipped, so mixed input still sums correctly).
+	body := []byte(`llm_anomalies_total{kind="x",severity="warn"} 2
+llm_anomalies_total{kind="x",severity="warn"} 99999999999999
+`)
+	if got := parseAnomaliesFromMetrics(body); got != 1<<31-1 {
+		t.Fatalf("oversized sample: got %d, want %d", got, 1<<31-1)
+	}
+	body = []byte(`llm_anomalies_total{kind="x",severity="warn"} 99999999999999
+`)
+	if got := parseAnomaliesFromMetrics(body); got != 1<<31-1 {
+		t.Fatalf("single oversized sample: got %d, want %d", got, 1<<31-1)
 	}
 }
 

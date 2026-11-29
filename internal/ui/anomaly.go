@@ -187,14 +187,21 @@ func parseAnomaliesFromMetrics(body []byte) int {
 		if err != nil {
 			continue
 		}
-		// Counters are non-negative integers; clamp to [0, max-int]
-		// so a runaway sample never overflows.
-		if v < 0 {
+		// NaN and ±Inf parse without error but are not counter samples —
+		// they are exactly the floats for which v-v is not zero. Converting
+		// them with int(v) is implementation-defined (amd64 and arm64 give
+		// different garbage), so reject them before the conversion.
+		if v-v != 0 || v < 0 {
 			continue
 		}
+		// Counters are non-negative integers; saturate at the ceiling so a
+		// runaway sample can never overflow into a bogus count.
+		if v > 1<<31-1 {
+			return 1<<31 - 1
+		}
 		total += int(v)
-		if total < 0 {
-			total = 1<<31 - 1
+		if total < 0 || total > 1<<31-1 {
+			return 1<<31 - 1
 		}
 	}
 	return total

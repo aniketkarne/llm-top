@@ -14,10 +14,25 @@ func TestEstimateTokensEmpty(t *testing.T) {
 }
 
 func TestEstimateTokensUnicode(t *testing.T) {
-	// 16 emoji = 16 runes -> ceil(16/4) = 4 tokens
+	// Non-ASCII text is weighted by UTF-8 bytes (~2 bytes/token): 16 emoji
+	// is 64 bytes, so ~32 tokens — real tokenizers charge 2-4 tokens per
+	// emoji. Counting runes/4 (4 tokens here) under-counted non-English
+	// content 8x+ in every cost estimate.
 	got := EstimateTokens("🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀")
-	if got != 4 {
-		t.Errorf("EstimateTokens(16 emoji): want 4, got %d", got)
+	if got != 32 {
+		t.Errorf("EstimateTokens(16 emoji): want 32, got %d", got)
+	}
+}
+
+func TestEstimateTokensMixedScript(t *testing.T) {
+	// ASCII runs still count ceil(ascii/4); non-ASCII adds ceil(bytes/2).
+	// "a" + emoji + "b": ascii 2 -> 1, emoji 4 bytes -> 2.
+	if got := EstimateTokens("a🚀b"); got != 3 {
+		t.Errorf(`EstimateTokens("a🚀b"): want 3, got %d`, got)
+	}
+	// 3 CJK chars = 9 bytes -> 5.
+	if got := EstimateTokens("日本語"); got != 5 {
+		t.Errorf(`EstimateTokens("日本語"): want 5, got %d`, got)
 	}
 }
 
